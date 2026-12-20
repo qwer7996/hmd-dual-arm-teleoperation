@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dual Arm 3D Simulator</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;700;800&display=swap');
+
+  :root {
+    --bg:       #0d0d0f;
+    --surface:  #141418;
+    --border:   #252530;
+    --border2:  #32323f;
+    --accent:   #00e5b0;
+    --accent2:  #ff4f6a;
+    --yellow:   #f5c842;
+    --blue:     #4f9eff;
+    --dim:      #555566;
+    --text:     #c8c8d8;
+    --text2:    #888899;
+    --mono:     'JetBrains Mono', monospace;
+    --sans:     'Syne', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  canvas { display: block; position: fixed; inset: 0; }
+
+  /* ── 사이드 패널 ── */
+  #panel {
+    position: fixed;
+    top: 0; left: 0;
+    width: 300px;
+    height: 100vh;
+    background: rgba(13,13,15,0.92);
+    border-right: 1px solid var(--border);
+    backdrop-filter: blur(20px);
+    display: flex;
+    flex-direction: column;
+    z-index: 10;
+    overflow: hidden;
+  }
+
+  #panel-header {
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .logo {
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.15em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .subtitle {
+    font-size: 10px;
+    color: var(--dim);
+    letter-spacing: 0.08em;
+  }
+
+  /* ── 상태 표시 ── */
+  #status-bar {
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .status-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10px;
+    color: var(--dim);
+    margin-bottom: 4px;
+  }
+  .status-row:last-child { margin-bottom: 0; }
+  .status-val { color: var(--accent); font-weight: 500; }
+  .status-val.warn { color: var(--yellow); }
+
+  /* ── 동작 버튼 ── */
+  #motions {
+    padding: 14px 16px;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-label {
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    color: var(--dim);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+
+  .motion-btn {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 9px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 5px;
+    transition: all 0.15s;
+    text-align: left;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .motion-btn::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--accent);
+    transform: scaleY(0);
+    transition: transform 0.15s;
+  }
+
+  .motion-btn:hover {
+    border-color: var(--border2);
+    background: #1a1a22;
+    color: white;
+  }
+
+  .motion-btn:hover::before { transform: scaleY(1); }
+
+  .motion-btn.active {
+    border-color: var(--accent);
+    background: rgba(0,229,176,0.07);
+    color: white;
+  }
+
+  .motion-btn.active::before { transform: scaleY(1); }
+
+  .key-badge {
+    background: rgba(0,229,176,0.12);
+    color: var(--accent);
+    border: 1px solid rgba(0,229,176,0.25);
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .home-btn {
+    width: 100%;
+    background: rgba(245,200,66,0.07);
+    border: 1px solid rgba(245,200,66,0.25);
+    color: var(--yellow);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 9px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: all 0.15s;
+    margin-top: 8px;
+  }
+
+  .home-btn:hover { background: rgba(245,200,66,0.13); border-color: var(--yellow); }
+
+  .home-badge {
+    background: rgba(245,200,66,0.15);
+    color: var(--yellow);
+    width: 18px; height: 18px;
+    border-radius: 3px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 700;
+  }
+
+  /* ── 관절 각도 표시 ── */
+  #joint-display {
+    padding: 14px 16px;
+    flex: 1;
+    overflow-y: auto;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .arm-block { margin-bottom: 12px; }
+  .arm-title {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    color: var(--dim);
+    text-transform: uppercase;
+    margin-bottom: 7px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .arm-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .joint-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10px;
+    padding: 2px 0;
+  }
+
+  .j-name { color: var(--dim); }
+  .j-name b { color: var(--text2); }
+  .j-val {
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--accent);
+    min-width: 60px;
+    text-align: right;
+  }
+
+  /* ── 축 정보 ── */
+  #axis-info {
+    padding: 12px 16px;
+    flex-shrink: 0;
+  }
+
+  .axis-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+
+  .axis-chip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 5px 8px;
+    font-size: 9px;
+  }
+
+  .axis-chip .jn { color: var(--accent); font-weight: 700; }
+  .axis-chip .ja { color: var(--dim); margin-top: 1px; }
+
+  /* ── 우측 상단 오버레이 ── */
+  #top-right {
+    position: fixed;
+    top: 16px; right: 16px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .info-chip {
+    background: rgba(13,13,15,0.85);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 12px;
+    font-size: 10px;
+    color: var(--dim);
+    backdrop-filter: blur(12px);
+  }
+
+  .info-chip b { color: var(--text); }
+
+  /* ── 진행 바 ── */
+  #progress-wrap {
+    position: fixed;
+    bottom: 16px;
+    left: 316px;
+    right: 16px;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  #motion-name {
+    font-size: 11px;
+    color: var(--dim);
+    white-space: nowrap;
+    min-width: 140px;
+  }
+  #motion-name span { color: var(--text); }
+
+  #progress-bar-wrap {
+    flex: 1;
+    height: 2px;
+    background: var(--border);
+    border-radius: 1px;
+    overflow: hidden;
+  }
+
+  #progress-bar {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    border-radius: 1px;
+    transition: width 0.05s linear;
+  }
+
+  /* 스크롤바 */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<!-- 사이드 패널 -->
+<div id="panel">
+  <div id="panel-header">
+    <div class="logo">Dual Arm Simulator</div>
+    <div class="subtitle">motion_selector3.py · vr_dual_arm_control2_pp.py 동기화</div>
+  </div>
+
+  <div id="status-bar">
+    <div class="status-row">
+      <span>보호 모드</span>
+      <span class="status-val">Active (Absolute)</span>
+    </div>
+    <div class="status-row">
+      <span>상태</span>
+      <span class="status-val" id="status-text">홈 대기</span>
+    </div>
+    <div class="status-row">
+      <span>J3(13/23)</span>
+      <span class="status-val warn">어깨 롤 (케이블)</span>
+    </div>
+    <div class="status-row">
+      <span>J4(14/24)</span>
+      <span class="status-val warn">팔꿈치 앞뒤</span>
+    </div>
+  </div>
+
+  <div id="motions">
+    <div class="section-label">동작 선택</div>
+    <button class="motion-btn" id="btn-1" onclick="playMotion('1')">
+      <span class="key-badge">1</span>💪 뉴 암 컬 (J1+J4+J5)
+    </button>
+    <button class="motion-btn" id="btn-2" onclick="playMotion('2')">
+      <span class="key-badge">2</span>🤖 팔 정면 + 집게 (J1+J4)
+    </button>
+    <button class="motion-btn" id="btn-3" onclick="playMotion('3')">
+      <span class="key-badge">3</span>🏃 달리기 (J4고정+J1스윙)
+    </button>
+    <button class="motion-btn" id="btn-4" onclick="playMotion('4')">
+      <span class="key-badge">4</span>👋 오른팔 인사 (J1+J4+J2)
+    </button>
+    <button class="motion-btn" id="btn-5" onclick="playMotion('5')">
+      <span class="key-badge">5</span>🥊 교차 펀치 (J1+J4)
+    </button>
+    <button class="home-btn" onclick="goHome()">
+      <span class="home-badge">H</span>🏠 안전 홈 위치
+    </button>
+  </div>
+
+  <div id="joint-display">
+    <div class="arm-block">
+      <div class="arm-title"><span style="color:var(--blue)">■</span> 왼팔 (L)</div>
+      <div class="joint-row"><span class="j-name"><b>J1</b> 어깨앞뒤 ID:11</span><span class="j-val" id="lj1">—</span></div>
+      <div class="joint-row"><span class="j-name"><b>J2</b> 어깨좌우 ID:12</span><span class="j-val" id="lj2">—</span></div>
+      <div class="joint-row"><span class="j-name"><b>J3</b> 어깨롤 ID:13</span><span class="j-val" id="lj3">—</span></div>
+      <div class="joint-row"><span class="j-name"><b>J4</b> 팔꿈치 ID:14</span><span class="j-val" id="lj4">—</span></div>
+      <div class="joint-row"><span class="j-name"><b>J5</b> 손목앞뒤 ID:15</span><span class="j-val" id="lj5">—</span></div>
+      <div class="joint-row"><span class="j-name"><b>J6</b> 손목롤 ID:16</span><span class="j-val" id="lj6">—</span></div>
+      <div class="joint-row"><span class="j-name"><b>JG</b> 집게 ID:17</span><span class="j-val" id="ljg">—</span></div>
+    </div>
+    <div class="arm-block">
+      <div class="arm-title"><span style="color:var(--accent2)">■</span> 오른팔 (R)</div>
+      <div class="joint-row"><span class="j-name"><b>J1</b> 어깨앞뒤 ID:21</span><span class="j-val" id="rj1">—</span></div>
+      <div class="joint-row"><span class="j-name"><b>J2</b> 어깨좌우 ID:22</span><span class="j-val" id="rj2">—</span></div>
+      <div class="joint-row"><span class="j-name"><b>J3</b> 어깨롤 ID:23</span><span class="j-val" id="rj3">—</span></div>
+      <div class="joint-row"><span class="j-name"><b>J4</b> 팔꿈치 ID:24</span><span class="j-val" id="rj4">—</span></div>
+      <div class="joint-row"><span class="j-name"><b>J5</b> 손목앞뒤 ID:25</span><span class="j-val" id="rj5">—</span></div>
+      <div class="joint-row"><span class="j-name"><b>J6</b> 손목롤 ID:26</span><span class="j-val" id="rj6">—</span></div>
+      <div class="joint-row"><span class="j-name"><b>JG</b> 집게 ID:27</span><span class="j-val" id="rjg">—</span></div>
+    </div>
+  </div>
+
+  <div id="axis-info">
+    <div class="section-label">실제 하드웨어 축 (vr 파일 기준)</div>
+    <div class="axis-grid">
+      <div class="axis-chip"><div class="jn">J1 (11/21)</div><div class="ja">어깨 앞뒤 Pitch</div></div>
+      <div class="axis-chip"><div class="jn">J2 (12/22)</div><div class="ja">어깨 좌우 Yaw</div></div>
+      <div class="axis-chip"><div class="jn">J3 (13/23)</div><div class="ja">어깨 롤 Roll ⚙케이블</div></div>
+      <div class="axis-chip"><div class="jn">J4 (14/24)</div><div class="ja">팔꿈치 앞뒤 Pitch</div></div>
+      <div class="axis-chip"><div class="jn">J5 (15/25)</div><div class="ja">손목 앞뒤 Pitch</div></div>
+      <div class="axis-chip"><div class="jn">J6 (16/26)</div><div class="ja">손목 롤 Roll ⚙케이블</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- 우측 상단 -->
+<div id="top-right">
+  <div class="info-chip">드래그: 회전 &nbsp;|&nbsp; 휠: 줌 &nbsp;|&nbsp; 우클릭: 패닝</div>
+</div>
+
+<!-- 하단 진행바 -->
+<div id="progress-wrap">
+  <div id="motion-name">대기 중</div>
+  <div id="progress-bar-wrap"><div id="progress-bar"></div></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+/**
+ * ═══════════════════════════════════════════════════════
+ *  Dual Arm 3D Simulator
+ *  Source 1: motion_selector3.py  (5가지 동작 & 관절 사용)
+ *  Source 2: vr_dual_arm_control2_pp.py (FK / 하드웨어 축 / JOINT_LIMITS)
+ *
+ *  확정된 실제 하드웨어 관절 의미:
+ *    J1 (ID 11/21) = 어깨 앞뒤 Pitch
+ *    J2 (ID 12/22) = 어깨 좌우 Yaw
+ *    J3 (ID 13/23) = 어깨 롤 Roll (케이블 구동)  ← 이전 코드가 팔꿈치로 잘못 사용
+ *    J4 (ID 14/24) = 팔꿈치 앞뒤 Pitch           ← 이전 코드가 롤/보조로 잘못 사용
+ *    J5 (ID 15/25) = 손목 앞뒤 Pitch
+ *    J6 (ID 16/26) = 손목 롤 Roll (케이블 구동)
+ *    JG (ID 17/27) = 집게
+ *
+ *  JOINT_LIMITS: vr 파일 원본값 그대로 사용
+ *  동작 시퀀스: motion_selector3.py 의 5개 동작을 JS로 이식
+ * ═══════════════════════════════════════════════════════
+ */
+
+// ── JOINT_LIMITS (vr_dual_arm_control2_pp.py 원본 그대로) ──
+const JL = {
+  L: {
+    J1: [-484.01, -314.21, -361.76],
+    J2: [-324.84, -172.44, -176.75],
+    J3: [-358.07,   -1.32, -183.16],
+    J4: [-206.28,  -54.14, -177.54],
+    J5: [-273.25,  -56.51, -179.03],
+    J6: [-360.26,    0.09, -178.07],
+    JG: [-368.61, -254.18, -323.88],
+  },
+  R: {
+    J1: [   29.14,  191.64,   66.09],
+    J2: [ -185.82,  -31.79, -181.67],
+    J3: [  -69.47,  432.81,  181.12],  // vr 파일 R.J3 값
+    J4: [  -36.58,  116.65,   90.79],
+    J5: [   56.58,  272.92,  177.19],
+    J6: [ -339.47,  -17.10, -178.95],
+    JG: [  -70.00,   55.00,  -20.00],
+  }
+};
+
+const JOINTS = ['J1','J2','J3','J4','J5','J6','JG'];
+
+function clamp(v, mn, mx) { return Math.max(mn, Math.min(mx, v)); }
+
+function home_pose(side) {
+  const lim = JL[side];
+  const p = {};
+  JOINTS.forEach(j => p[j] = lim[j][2]);
+  return p;
+}
+
+function make_pose(side, deltas) {
+  const lim = JL[side];
+  const p = home_pose(side);
+  for (const j in deltas) {
+    p[j] = clamp(p[j] + deltas[j], lim[j][0], lim[j][1]);
+  }
+  return p;
+}
+
+function smooth(t) { return t * t * (3 - 2 * t); }
+
+function lerp_pose(p0, p1, alpha) {
+  const a = smooth(Math.max(0, Math.min(1, alpha)));
+  const out = {};
+  JOINTS.forEach(j => out[j] = p0[j] + (p1[j] - p0[j]) * a);
+  return out;
+}
+
+// ══════════════════════════════════════════════════════
+//  5가지 동작 (motion_selector3.py 완전 동기화)
+//  실제 관절: J3=어깨롤(케이블), J4=팔꿈치앞뒤
+//  키프레임: [pL, pR, duration_s]
+// ══════════════════════════════════════════════════════
+
+const MOTIONS = {
+
+  // [1] 뉴 암 컬
+  //   J1(어깨앞뒤) ±45° + J4(팔꿈치앞뒤) ±90° + J5(손목앞뒤) ±90°
+  '1': () => {
+    const HL = home_pose('L'), HR = home_pose('R');
+    const CL = make_pose('L', {J1:-45, J4:+90, J5:+90});
+    const CR = make_pose('R', {J1:+45, J4:-90, J5:-90});
+    const keys = [[HL, HR, 0]];
+    for (let i = 0; i < 3; i++) {
+      keys.push([CL, CR, 1.5]);
+      keys.push([HL, HR, 1.5]);
+    }
+    return keys;
+  },
+
+  // [2] 팔 정면 + 집게
+  //   J1(어깨앞뒤) ±70° + J4(팔꿈치앞뒤) ±40° + JG 개폐
+  '2': () => {
+    const HL = home_pose('L'), HR = home_pose('R');
+    const FL = make_pose('L', {J1:-70, J4:+40});
+    const FR = make_pose('R', {J1:+70, J4:-40});
+    const OL = make_pose('L', {J1:-70, J4:+40, JG:+65});
+    const OR_= make_pose('R', {J1:+70, J4:-40, JG:+75});
+    const CL = make_pose('L', {J1:-70, J4:+40, JG:-40});
+    const CR = make_pose('R', {J1:+70, J4:-40, JG:-50});
+    const keys = [[HL, HR, 0], [FL, FR, 1.5]];
+    for (let i = 0; i < 3; i++) {
+      keys.push([OL, OR_, 0.8]);
+      keys.push([CL, CR,  0.8]);
+    }
+    keys.push([HL, HR, 1.5]);
+    return keys;
+  },
+
+  // [3] 달리기
+  //   J4(팔꿈치앞뒤) ±90° 고정 + J1(어깨앞뒤) 교차 스윙
+  '3': () => {
+    const HL  = home_pose('L'), HR = home_pose('R');
+    const RL  = make_pose('L', {J4:+90});
+    const RR  = make_pose('R', {J4:-90});
+    const S1L = make_pose('L', {J4:+90, J1:-50});   // 왼팔 앞
+    const S1R = make_pose('R', {J4:-90, J1:+50});   // 오른팔 앞
+    const S2L = make_pose('L', {J4:+90, J1:+10});   // 왼팔 뒤
+    const S2R = make_pose('R', {J4:-90, J1:-10});   // 오른팔 뒤
+    const keys = [[HL, HR, 0], [RL, RR, 1.0]];
+    for (let i = 0; i < 3; i++) {
+      keys.push([S1L, S2R, 0.5]);   // 왼앞/오른뒤
+      keys.push([S2L, S1R, 0.5]);   // 왼뒤/오른앞
+    }
+    keys.push([HL, HR, 1.0]);
+    return keys;
+  },
+
+  // [4] 오른팔 인사
+  //   R J1+100° 들기 + J4-90° 팔꿈치 굽힘
+  //   J2 +15° ↔ +50° (바깥 방향만, R.J2 홈이 안쪽 한계에 붙어있음)
+  '4': () => {
+    const HL  = home_pose('L'), HR = home_pose('R');
+    const RR  = make_pose('R', {J1:+100, J4:-90});
+    const WIN = make_pose('R', {J1:+100, J4:-90, J2:+15});
+    const WOUT= make_pose('R', {J1:+100, J4:-90, J2:+50});
+    const keys = [[HL, HR, 0], [HL, RR, 1.2]];
+    for (let i = 0; i < 3; i++) {
+      keys.push([HL, WIN,  0.4]);
+      keys.push([HL, WOUT, 0.4]);
+    }
+    keys.push([HL, HR, 1.2]);
+    return keys;
+  },
+
+  // [5] 교차 펀치
+  //   준비: J1(어깨앞뒤) ±30° + J4(팔꿈치앞뒤) ±60° 가드
+  //   펀치: J1 ±80° + J4 0° (팔꿈치 핌) 교차
+  '5': () => {
+    const HL  = home_pose('L'), HR = home_pose('R');
+    const RDL = make_pose('L', {J1:-30, J4:+60});
+    const RDR = make_pose('R', {J1:+30, J4:-60});
+    const PL  = make_pose('L', {J1:-80, J4:0});
+    const PR  = make_pose('R', {J1:+80, J4:0});
+    const keys = [[HL, HR, 0], [RDL, RDR, 1.0]];
+    for (let i = 0; i < 3; i++) {
+      keys.push([PL,  RDR, 0.3]);
+      keys.push([RDL, RDR, 0.3]);
+      keys.push([RDL, PR,  0.3]);
+      keys.push([RDL, RDR, 0.3]);
+    }
+    keys.push([HL, HR, 1.0]);
+    return keys;
+  }
+};
+
+const MOTION_NAMES = {
+  '1': '💪 뉴 암 컬',
+  '2': '🤖 팔 정면 + 집게',
+  '3': '🏃 달리기',
+  '4': '👋 오른팔 인사',
+  '5': '🥊 교차 펀치',
+};
+
+// ══════════════════════════════════════════════════════
+//  Three.js 씬 초기화
+// ══════════════════════════════════════════════════════
+let scene, camera, renderer, controls;
+const arm = { L: {}, R: {} };
+
+function initScene() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0d0d0f);
+  scene.fog = new THREE.FogExp2(0x0d0d0f, 0.06);
+
+  camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.position.set(5, 3.5, 6);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.appendChild(renderer.domElement);
+
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.target.set(0, 1.6, 0);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.update();
+
+  // 조명
+  scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+  const key = new THREE.DirectionalLight(0xffffff, 0.7);
+  key.position.set(6, 10, 8);
+  key.castShadow = true;
+  key.shadow.mapSize.setScalar(2048);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0x4488ff, 0.2);
+  fill.position.set(-5, 3, -4);
+  scene.add(fill);
+  const rim = new THREE.DirectionalLight(0x00e5b0, 0.15);
+  rim.position.set(0, 8, -8);
+  scene.add(rim);
+
+  // 바닥 그리드
+  const grid = new THREE.GridHelper(30, 60, 0x1a1a22, 0x141418);
+  grid.position.y = 0;
+  scene.add(grid);
+
+  buildRobot();
+  goHome();
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  window.addEventListener('keydown', e => {
+    if (['1','2','3','4','5'].includes(e.key)) playMotion(e.key);
+    if (e.key === 'h' || e.key === 'H') goHome();
+  });
+
+  (function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+}
+
+// ── 로봇 모델 구성 ──
+const M = {
+  dark:    new THREE.MeshStandardMaterial({ color: 0x222228, roughness: 0.6, metalness: 0.4 }),
+  mid:     new THREE.MeshStandardMaterial({ color: 0x2a2a35, roughness: 0.5, metalness: 0.5 }),
+  blue:    new THREE.MeshStandardMaterial({ color: 0x1e5fa8, roughness: 0.4, metalness: 0.6 }),
+  red:     new THREE.MeshStandardMaterial({ color: 0xa82020, roughness: 0.4, metalness: 0.6 }),
+  accent:  new THREE.MeshStandardMaterial({ color: 0x00e5b0, roughness: 0.2, metalness: 0.8, emissive: 0x00e5b0, emissiveIntensity: 0.15 }),
+  yellow:  new THREE.MeshStandardMaterial({ color: 0xf5c842, roughness: 0.3, metalness: 0.5, emissive: 0xf5c842, emissiveIntensity: 0.1 }),
+};
+
+function box(w, h, d, mat, oy = 0) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.geometry.translate(0, oy, 0);
+  m.castShadow = true;
+  return m;
+}
+
+function cyl(r, h, mat, oy = 0) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 16), mat);
+  m.geometry.translate(0, oy, 0);
+  m.castShadow = true;
+  return m;
+}
+
+function buildRobot() {
+  // 베이스 / 몸통
+  const torsoGroup = new THREE.Group();
+  torsoGroup.position.y = 0.15;
+  scene.add(torsoGroup);
+
+  // 베이스 플레이트
+  torsoGroup.add(box(1.2, 0.12, 1.5, M.dark, 0.06));
+
+  // 바퀴
+  const wGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.12, 24);
+  wGeo.rotateZ(Math.PI / 2);
+  [[0.65,0.22, 0.45],[-0.65,0.22, 0.45],[0.65,0.22,-0.45],[-0.65,0.22,-0.45]].forEach(p => {
+    const w = new THREE.Mesh(wGeo, M.dark); w.position.set(...p); torsoGroup.add(w);
+  });
+
+  // 기둥
+  const spine = new THREE.Group();
+  spine.position.y = 0.12;
+  torsoGroup.add(spine);
+  spine.add(box(0.28, 2.0, 0.28, M.mid, 1.0));
+
+  // 어깨 바
+  const shoulderBar = new THREE.Group();
+  shoulderBar.position.y = 2.1;
+  spine.add(shoulderBar);
+  shoulderBar.add(box(2.4, 0.28, 0.28, M.mid, 0));
+
+  // 어깨 조인트 (양쪽)
+  [-1,1].forEach(s => {
+    const sj = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 16), M.accent);
+    sj.position.x = s * 1.2;
+    shoulderBar.add(sj);
+  });
+
+  // LED 스트립
+  const led = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.03, 0.02), M.accent);
+  led.position.set(0, -0.1, -0.15);
+  spine.add(led);
+
+  // 팔 빌드
+  buildArm('L',  1, shoulderBar);
+  buildArm('R', -1, shoulderBar);
+}
+
+function buildArm(side, sign, parent) {
+  const iL = side === 'L';
+  const mainMat = iL ? M.blue : M.red;
+  const a = arm[side];
+
+  const base = new THREE.Group();
+  base.position.x = sign * 1.2;
+  parent.add(base);
+
+  // ── J1: 어깨 앞뒤 Pitch (X축 회전) ──
+  a.J1g = new THREE.Group();
+  base.add(a.J1g);
+  a.J1g.add(cyl(0.1, 0.18, M.accent, -0.09));
+
+  // ── J2: 어깨 좌우 Yaw (Y축 회전) ──
+  a.J2g = new THREE.Group();
+  a.J2g.position.y = -0.18;
+  a.J1g.add(a.J2g);
+  a.J2g.add(cyl(0.09, 0.16, M.mid, -0.08));
+
+  // 상완
+  a.upperArm = new THREE.Group();
+  a.upperArm.position.y = -0.16;
+  a.J2g.add(a.upperArm);
+  a.upperArm.add(box(0.16, 0.55, 0.16, mainMat, -0.275));
+
+  // ── J3: 팔꿈치 Pitch (X축 회전) ──
+  a.J3g = new THREE.Group();
+  a.J3g.position.y = -0.55;
+  a.upperArm.add(a.J3g);
+  a.J3g.add(cyl(0.09, 0.16, M.accent, -0.08));
+
+  // 전완
+  a.forearm = new THREE.Group();
+  a.forearm.position.y = -0.16;
+  a.J3g.add(a.forearm);
+  a.forearm.add(box(0.13, 0.42, 0.13, mainMat, -0.21));
+
+  // ── J4: 어깨 Roll (Z축 회전) ──
+  a.J4g = new THREE.Group();
+  a.J4g.position.y = -0.42;
+  a.forearm.add(a.J4g);
+  a.J4g.add(cyl(0.08, 0.14, M.mid, -0.07));
+
+  // ── J5: 손목 Pitch (X축 회전) ──
+  a.J5g = new THREE.Group();
+  a.J5g.position.y = -0.14;
+  a.J4g.add(a.J5g);
+  a.J5g.add(cyl(0.07, 0.12, M.accent, -0.06));
+
+  // ── J6: 손목 Yaw (Y축 회전) ──
+  a.J6g = new THREE.Group();
+  a.J6g.position.y = -0.12;
+  a.J5g.add(a.J6g);
+  a.J6g.add(box(0.12, 0.10, 0.06, M.mid, -0.05));
+
+  // ── JG: 집게 ──
+  a.JGg = new THREE.Group();
+  a.JGg.position.y = -0.10;
+  a.J6g.add(a.JGg);
+  a.fL = box(0.025, 0.14, 0.04, M.yellow, -0.07);
+  a.fR = box(0.025, 0.14, 0.04, M.yellow, -0.07);
+  a.fL.position.x =  0.05;
+  a.fR.position.x = -0.05;
+  a.JGg.add(a.fL);
+  a.JGg.add(a.fR);
+}
+
+// ══════════════════════════════════════════════════════
+//  관절 각도 → 3D 회전 적용
+//  vr_dual_arm_control2_pp.py 의 FK 및 AXIS 매핑 기준:
+//    J1 → Pitch (X축): e_x = L1*sin(r2), r1=J1-home → XY 회전
+//    J2 → Yaw   (Y축): e_x*cos(r1), e_x*sin(r1)
+//    J3 → Pitch (X축): 팔꿈치
+//    J4 → Roll  (Z축): AXIS_R sign=-1 보정
+//    J5 → Pitch (X축): 손목
+//    J6 → Yaw   (Y축): 손목
+// ══════════════════════════════════════════════════════
+function applyAngles(side, pose) {
+  const a   = arm[side];
+  const lim = JL[side];
+  const iL  = side === 'L';
+
+  // 홈 기준 delta (라디안)
+  const r = {};
+  JOINTS.forEach(j => {
+    r[j] = THREE.MathUtils.degToRad(pose[j] - lim[j][2]);
+  });
+
+  /**
+   * 실제 하드웨어 관절 축 (확정):
+   *   J1 (ID 11/21) = 어깨 앞뒤 Pitch  → X축 회전
+   *   J2 (ID 12/22) = 어깨 좌우 Yaw    → Y축 회전
+   *   J3 (ID 13/23) = 어깨 롤 Roll(케이블) → Z축 회전
+   *   J4 (ID 14/24) = 팔꿈치 앞뒤 Pitch → X축 회전
+   *   J5 (ID 15/25) = 손목 앞뒤 Pitch  → X축 회전
+   *   J6 (ID 16/26) = 손목 롤 Roll(케이블) → Z축 회전
+   */
+  if (iL) {
+    a.J1g.rotation.x =  r.J1;   // 어깨 앞뒤 Pitch
+    a.J2g.rotation.y =  r.J2;   // 어깨 좌우 Yaw
+    a.J3g.rotation.z =  r.J3;   // 어깨 롤 Roll (케이블)
+    a.J4g.rotation.x =  r.J4;   // 팔꿈치 앞뒤 Pitch
+    a.J5g.rotation.x =  r.J5;   // 손목 앞뒤 Pitch
+    a.J6g.rotation.z =  r.J6;   // 손목 롤 Roll (케이블)
+  } else {
+    // 오른팔: J1/J2/J3 방향 반전, J4 팔꿈치도 반전, J6 손목롤 반전
+    a.J1g.rotation.x =  r.J1;
+    a.J2g.rotation.y =  r.J2;
+    a.J3g.rotation.z = -r.J3;   // 오른팔 어깨롤 반전
+    a.J4g.rotation.x = -r.J4;   // 오른팔 팔꿈치 반전
+    a.J5g.rotation.x = -r.J5;
+    a.J6g.rotation.z = -r.J6;   // 오른팔 손목롤 반전
+  }
+
+  // 집게: JG 범위에서 열림/닫힘 비율 계산
+  const jgRng = lim.JG[1] - lim.JG[0];
+  const jgRatio = clamp((pose.JG - lim.JG[0]) / jgRng, 0, 1);
+  const spread = 0.025 + jgRatio * 0.065;
+  a.fL.position.x =  spread;
+  a.fR.position.x = -spread;
+}
+
+// ── UI 업데이트 ──
+function updateUI(pL, pR) {
+  const fmt = v => v.toFixed(1) + '°';
+  document.getElementById('lj1').textContent = fmt(pL.J1);
+  document.getElementById('lj2').textContent = fmt(pL.J2);
+  document.getElementById('lj3').textContent = fmt(pL.J3);
+  document.getElementById('lj4').textContent = fmt(pL.J4);
+  document.getElementById('lj5').textContent = fmt(pL.J5);
+  document.getElementById('lj6').textContent = fmt(pL.J6);
+  document.getElementById('ljg').textContent = fmt(pL.JG);
+  document.getElementById('rj1').textContent = fmt(pR.J1);
+  document.getElementById('rj2').textContent = fmt(pR.J2);
+  document.getElementById('rj3').textContent = fmt(pR.J3);
+  document.getElementById('rj4').textContent = fmt(pR.J4);
+  document.getElementById('rj5').textContent = fmt(pR.J5);
+  document.getElementById('rj6').textContent = fmt(pR.J6);
+  document.getElementById('rjg').textContent = fmt(pR.JG);
+}
+
+// ══════════════════════════════════════════════════════
+//  모션 플레이어
+// ══════════════════════════════════════════════════════
+let playing = false, timer = null;
+let kfIdx = 0, kfList = [], kfFrames = 0, kfCount = 0, totalKfFrames = 0;
+const FPS = 30;
+
+function stopMotion() {
+  playing = false;
+  if (timer) { clearTimeout(timer); timer = null; }
+  document.querySelectorAll('.motion-btn').forEach(b => b.classList.remove('active'));
+}
+
+function playMotion(id) {
+  stopMotion();
+  kfList = MOTIONS[id]();
+  kfIdx = 0; kfFrames = 0; kfCount = 0;
+  totalKfFrames = kfList.reduce((acc, kf, i) => {
+    if (i === 0) return acc;
+    return acc + Math.max(1, Math.round(kf[2] * FPS));
+  }, 0);
+
+  playing = true;
+  document.getElementById('btn-' + id).classList.add('active');
+  document.getElementById('status-text').textContent = '동작 재생 중...';
+  document.getElementById('motion-name').innerHTML = MOTION_NAMES[id];
+  motionTick();
+}
+
+let totalElapsed = 0;
+
+function motionTick() {
+  if (!playing) return;
+  if (kfIdx >= kfList.length - 1) {
+    playing = false;
+    document.getElementById('status-text').textContent = '완료';
+    document.getElementById('progress-bar').style.width = '100%';
+    document.querySelectorAll('.motion-btn').forEach(b => b.classList.remove('active'));
+    return;
+  }
+
+  const pL0 = kfList[kfIdx][0], pR0 = kfList[kfIdx][1];
+  const pL1 = kfList[kfIdx+1][0], pR1 = kfList[kfIdx+1][1], dur = kfList[kfIdx+1][2];
+
+  if (kfFrames === 0) { kfFrames = Math.max(1, Math.round(dur * FPS)); kfCount = 0; }
+
+  const alpha = kfCount / kfFrames;
+  const curL = lerp_pose(pL0, pL1, alpha);
+  const curR = lerp_pose(pR0, pR1, alpha);
+
+  applyAngles('L', curL);
+  applyAngles('R', curR);
+  updateUI(curL, curR);
+
+  totalElapsed++;
+  document.getElementById('progress-bar').style.width = (totalElapsed / totalKfFrames * 100).toFixed(1) + '%';
+
+  kfCount++;
+  if (kfCount >= kfFrames) { kfIdx++; kfFrames = 0; }
+
+  timer = setTimeout(motionTick, 1000 / FPS);
+}
+
+function goHome() {
+  stopMotion();
+  totalElapsed = 0;
+  const HL = home_pose('L'), HR = home_pose('R');
+  applyAngles('L', HL);
+  applyAngles('R', HR);
+  updateUI(HL, HR);
+  document.getElementById('status-text').textContent = '홈 대기';
+  document.getElementById('motion-name').textContent = '대기 중';
+  document.getElementById('progress-bar').style.width = '0%';
+}
+
+initScene();
+</script>
+</body>
+</html>

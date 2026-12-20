@@ -1,0 +1,7 @@
+numpy
+pandas
+matplotlib
+dynamixel-sdk
+pyserial
+h5py
+openpyxl
